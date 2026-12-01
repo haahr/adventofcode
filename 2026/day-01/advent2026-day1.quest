@@ -1,0 +1,62 @@
+import intOp = int: IntOp
+import reader: Reader
+import writer: Writer
+
+import collections/heap : collections/Heap
+import collections/vector: collections/Vector
+import io/lines: io/Lines
+import util/iter: util/Iter
+import util/sort : util/Sort
+import util/strutil : util/Strutil
+
+let readInts(filename: String) =
+    begin
+        let file = reader.file(filename)
+        let fileLines = vector.fromIter(lines.iter(file))
+        reader.close(file)
+        vector.map(fileLines strutil.toInt)
+    end
+
+let histogram(inputs: vector.T(Int)) =
+    begin
+        let v = vector.new(:Int)
+        let it = vector.iter(inputs)
+        while iter.more(it) do
+            let n = iter.next(it)
+            while vector.length(v) <= n do
+                vector.append(v 0)
+            end
+            vector.set(v n vector.get(v n) + 1)
+        end
+        v
+    end
+
+let topN(histogram: vector.T(Int) n: Int fromTop: Bool) =
+    begin
+        let compare =
+            begin
+                let cmp =
+                    fun (a: iter.Indexed(Int) b: iter.Indexed(Int)) a.value - b.value
+                if fromTop then sort.reverse(cmp) else cmp end
+            end
+        let sorted = sort.sortedVector(
+                vector.fromIter(
+                        iter.filter(
+                                iter.enumerate(vector.iter(histogram))
+                                fun(a: iter.Indexed(Int)) a.value > 0))
+                compare)
+        let top = array of(n 0)
+        for i = 0 upto n - 1 do
+            top[i] := vector.get(sorted i).index
+        end
+        top
+    end
+
+let product(a: Array(Int)) = iter.fold(iter.ofArray(a) 1 {*})
+
+begin
+    let inputNumbers = readInts("2026/day-01/input-1.txt")
+    let hist = histogram(inputNumbers)
+    writer.putString(writer.output "part1: " <> conv.int(product(topN(hist 3 true))) <> "\n")
+    writer.putString(writer.output "part2: " <> conv.int(product(topN(hist 3 false))) <> "\n")
+end
