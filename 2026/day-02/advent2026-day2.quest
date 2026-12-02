@@ -1,0 +1,85 @@
+import reader: Reader
+import stringOp = string: StringOp
+import writer: Writer
+
+import collections/hashMap : collections/HashMap
+import collections/vector: collections/Vector
+import io/lines: io/Lines
+import util/hash: util/Hash
+import util/iter: util/Iter
+import util/maybe: util/Maybe
+
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
+let readStrings(filename: String) =
+    begin
+        let file = reader.file(filename)
+        let fileLines = vector.fromIter(lines.iter(file))
+        reader.close(file)
+        fileLines
+    end
+
+let colors = "roygbv"
+
+let testPath = "obbvb"
+
+let lines = readStrings("2026/day-02/input-1.txt")
+
+let inputPath = vector.get(lines 0)
+
+let colorOffsets =
+    begin
+        let offsets = hashMap.new(:Char :Int fun (a: Char b: Char) a is b hash.char)
+        for i = 0 upto stringOp.length(colors) - 1 do
+            hashMap.insert(offsets stringOp.getChar(colors i) i)
+        end
+        offsets
+    end
+
+let travel(path: String) =
+    begin
+        let len = stringOp.length(colors)
+        let var pos = 0
+        let it = iter.chars(path)
+        while iter.more(it) do
+            let offset = maybe.unwrap(hashMap.get(colorOffsets iter.next(it)))
+            let var dist = {{{offset + len} - {{pos + 1} % len}} % len} + 1
+            pos := pos + dist
+        end
+        pos
+    end
+
+let maxDistance(path: String) =
+    begin
+        let len = stringOp.length(colors)
+        let count = array of(len 0)
+        let it = iter.chars(path)
+        while iter.more(it) do
+            let offset = maybe.unwrap(hashMap.get(colorOffsets iter.next(it)))
+            count[offset] := count[offset] + 1
+        end
+        let var pos = 0
+        let var empty = false
+        while not empty do
+            for dist = len downto 0 do
+                if dist is 0 then
+                    empty := true
+                else
+                    let n = {pos + dist} % len
+                    let c = count[n]
+                    if c > 0 then
+                        pos := pos + dist
+                       if c > 1 then
+                            pos := pos + {{c - 1} * len}
+                        end
+                        count[n] := 0
+                        exit
+                    end
+                end
+            end
+        end
+        pos
+    end
+
+println("part1: " <> conv.int(travel(inputPath)))
+println("part2: " <> conv.int(maxDistance(inputPath)))

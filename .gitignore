@@ -9,6 +9,10 @@
 # exclude the Jupyter notebooks, for now
 *.ipynb
 
+# binaries
+advent20[0-9][0-9]-day[0-9]
+advent20[0-9][0-9]-day[0-9][0-9]
+
 # advent of code inputs
 input-*.txt
 

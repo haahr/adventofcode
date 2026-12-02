@@ -54,9 +54,11 @@ let topN(histogram: vector.T(Int) n: Int fromTop: Bool) =
 
 let product(a: Array(Int)) = iter.fold(iter.ofArray(a) 1 {*})
 
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
 begin
     let inputNumbers = readInts("2026/day-01/input-1.txt")
     let hist = histogram(inputNumbers)
-    writer.putString(writer.output "part1: " <> conv.int(product(topN(hist 3 true))) <> "\n")
-    writer.putString(writer.output "part2: " <> conv.int(product(topN(hist 3 false))) <> "\n")
+    println("part1: " <> conv.int(product(topN(hist 3 true))))
+    println("part2: " <> conv.int(product(topN(hist 3 false))))
 end
