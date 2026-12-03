@@ -1,0 +1,122 @@
+import int: IntOp
+import reader: Reader
+import stringOp = string: StringOp
+import writer: Writer
+
+import collections/hashMap : collections/HashMap
+import collections/vector: collections/Vector
+import io/lines: io/Lines
+import os/path: os/Path
+import util/hash: util/Hash
+import util/iter: util/Iter
+import util/maybe: util/Maybe
+
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
+let readStrings(filename: String) =
+    begin
+        let file = reader.file(filename)
+        let fileLines = vector.fromIter(lines.iter(file))
+        reader.close(file)
+        fileLines
+    end
+
+Let Matrix(A::TYPE) =
+    Tuple
+        xdim: Int
+        ydim: Int
+        data: Array(A)
+    end
+
+let newMatrix(A::TYPE)(xdim: Int ydim: Int init: A) =
+    tuple
+        let xdim = xdim
+        let ydim = ydim
+        let data = array of (xdim * ydim init)
+    end
+
+let mget(A::TYPE)(m: Matrix(A) x: Int y: Int) =
+    m.data[x + {y * m.xdim}]
+
+let mset(A::TYPE)(m: Matrix(A) x: Int y: Int value: A) =
+    m.data[x + {y * m.xdim}] := value
+
+let inputFile = readStrings("2026/day-03/input-1.txt")
+
+let convertInput(input: vector.T(String)) =
+    begin
+        let xdim = stringOp.length(vector.get(input 0))
+        let ydim = vector.length(input)
+        let matrix = newMatrix(:Bool xdim ydim false)
+        for y = 0 upto {ydim - 1} do
+            let row = vector.get(input y)
+            for x = 0 upto {xdim - 1} do
+                if stringOp.getChar(row x) is '#' then
+                    mset(matrix x y true)
+                end
+            end
+        end
+        matrix
+    end
+
+let input = convertInput(inputFile)
+
+let countSquares(matrix: Matrix(Bool)) =
+    begin
+        let var count = 0
+        for y = 0 upto {matrix.ydim - 2} do
+            for x = 0 upto {matrix.xdim -2} do
+                if mget(matrix x y) then
+                    let xremain = matrix.xdim - {x + 1}
+                    let yremain = matrix.ydim - {y + 1}
+                    let delta = int.min(xremain yremain)
+                    for side = 1 upto delta do
+                        if mget(matrix {x + side} y)
+                                andif mget(matrix x {y + side})
+                                andif mget(matrix {x + side} {y + side}) then
+                            count := count + 1
+                        end
+                    end
+                end
+            end
+        end
+        count
+    end
+
+let mgetOrFalse(matrix: Matrix(Bool) x: Int y: Int) =
+    if {0 <= x} andif {x < matrix.xdim} andif {0 <= y} andif {y < matrix.ydim} then
+        mget(matrix x y)
+    else
+        false
+    end
+
+let countRotatedSquares(matrix: Matrix(Bool)) =
+    begin
+        let var count = 0
+        for y = 0 upto {matrix.ydim - 2} do
+            for x = 0 upto {matrix.xdim -2} do
+                if mget(matrix x y) then
+                    (* A count is attributed to the first tree in a square encountered in a
+                     * top-to-bottom, left-to-right scan. Skew is an amount of rotation measured
+                     * in unit squares that is the number of squares the tree to the right of
+                     * the first one shifts down and to the left. *)
+                    let xremain = matrix.xdim - {x + 1}
+                    let yremain = matrix.ydim - {y + 1}
+                    let delta = xremain + yremain (* a very conservative approximation *)
+                    for side = 1 upto delta do
+                        for skew = 0 upto {side - 1} do
+                            if mgetOrFalse(matrix {x + side - skew} {y + skew})                            (* upper right *)
+                                    andif mgetOrFalse(matrix {x - skew} {y + side - skew})                 (* lower left *)
+                                    andif mgetOrFalse(matrix {x + side - {2 * skew}} {y + side}) then      (* lower right *)
+                                count := count + 1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        count
+    end
+
+println("part1: " <> conv.int(countSquares(input)))
+println("part2: " <> conv.int(countRotatedSquares(input)))
