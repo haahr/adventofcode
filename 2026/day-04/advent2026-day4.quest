@@ -1,0 +1,103 @@
+import reader : Reader
+import stringOp = string : StringOp
+import writer : Writer
+
+import collections/vector : collections/Vector
+import io/lines : io/Lines
+import util/iter : util/Iter
+import util/maybe : util/Maybe
+import util/stringBuilder : util/StringBuilder
+
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
+let readStrings(filename: String) =
+    begin
+        let file = reader.file(filename)
+        let fileLines = vector.fromIter(lines.iter(file))
+        reader.close(file)
+        fileLines
+    end
+
+let input = readStrings("2026/day-04/input-1.txt")
+
+Let Step =
+    Option
+        wildcard
+        color with color: Char end
+    end
+
+let wildcard = option wildcard of Step end
+let color(c: Char) = option color of Step with c end
+
+let instructionToString(inst: Array(Step)) =
+    begin
+        let sb = stringBuilder.new()
+        stringBuilder.int(sb extent inst)
+        stringBuilder.str(sb " ")
+        let it = iter.ofArray(inst)
+        while iter.more(it) do
+            stringBuilder.char(sb case iter.next(it)
+                when wildcard then '?'
+                when color with c then c.color
+            end)
+        end
+        stringBuilder.toString(sb)
+    end
+
+let computeInstruction(barcode: String) =
+    begin
+        let get(n: Int) = stringOp.getChar(barcode n)
+        let len = stringOp.length(barcode)
+
+        let rec iterate(n: Int): maybe.T(Array(Step)) =
+            if n > len then
+                maybe.none(:Array(Step))
+            else
+                let inst = array of(n wildcard)
+                let var matched = true
+                for i = 0 upto {len - 1} do
+                    let target = get(i)
+                    if target isnot '?' then
+                        case inst[i % n]
+                            when wildcard then
+                                inst[i % n] := color(target)
+                            when color with c then
+                                if target isnot c.color then
+                                    matched := false
+                                    exit
+                                end
+                        end
+                    end
+                end
+                if matched then
+                    maybe.some(inst)
+                else
+                    iterate(n + 1)
+                end
+            end
+        maybe.unwrap(iterate(1))
+    end
+
+let printInstructions(input: vector.T(String)) =
+    begin
+        let it = vector.iter(input)
+        while iter.more(it) do
+            println(instructionToString(computeInstruction(iter.next(it))))
+        end
+    end
+
+let sumInstructions(input: vector.T(String)) =
+    iter.sumInt(iter.map(vector.iter(input) fun(barcode: String) extent computeInstruction(barcode)))
+
+let concat(strings: vector.T(String)) =
+    begin
+        let builder = stringBuilder.new()
+        let it = vector.iter(strings)
+        while iter.more(it) do
+            stringBuilder.strShared(builder iter.next(it))
+        end
+        stringBuilder.toString(builder)
+    end
+
+println("part1: " <> conv.int(sumInstructions(input)))
+println("part2: " <> conv.int(extent computeInstruction(concat(input))))
