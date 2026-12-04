@@ -1,11 +1,11 @@
-import intOp = int: IntOp
-import reader: Reader
-import writer: Writer
+import intOp = int : IntOp
+import reader : Reader
+import writer : Writer
 
 import collections/heap : collections/Heap
-import collections/vector: collections/Vector
-import io/lines: io/Lines
-import util/iter: util/Iter
+import collections/vector : collections/Vector
+import io/lines : io/Lines
+import util/iter : util/Iter
 import util/sort : util/Sort
 import util/strutil : util/Strutil
 
@@ -35,8 +35,7 @@ let topN(histogram: vector.T(Int) n: Int fromTop: Bool) =
     begin
         let compare =
             begin
-                let cmp =
-                    fun (a: iter.Indexed(Int) b: iter.Indexed(Int)) a.value - b.value
+                let cmp = fun(a: iter.Indexed(Int) b: iter.Indexed(Int)) a.value - b.value
                 if fromTop then sort.reverse(cmp) else cmp end
             end
         let sorted = sort.sortedVector(

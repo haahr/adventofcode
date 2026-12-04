@@ -1,13 +1,13 @@
-import reader: Reader
-import stringOp = string: StringOp
-import writer: Writer
+import reader : Reader
+import stringOp = string : StringOp
+import writer : Writer
 
 import collections/hashMap : collections/HashMap
-import collections/vector: collections/Vector
-import io/lines: io/Lines
-import util/hash: util/Hash
-import util/iter: util/Iter
-import util/maybe: util/Maybe
+import collections/vector : collections/Vector
+import io/lines : io/Lines
+import util/hash : util/Hash
+import util/iter : util/Iter
+import util/maybe : util/Maybe
 
 let println(s: String) = writer.putString(writer.output s <> "\n")
 
@@ -29,7 +29,7 @@ let inputPath = vector.get(lines 0)
 
 let colorOffsets =
     begin
-        let offsets = hashMap.new(:Char :Int fun (a: Char b: Char) a is b hash.char)
+        let offsets = hashMap.new(:Char :Int fun(a: Char b: Char) a is b hash.char)
         for i = 0 upto stringOp.length(colors) - 1 do
             hashMap.insert(offsets stringOp.getChar(colors i) i)
         end
@@ -69,7 +69,7 @@ let maxDistance(path: String) =
                     let c = count[n]
                     if c > 0 then
                         pos := pos + dist
-                       if c > 1 then
+                        if c > 1 then
                             pos := pos + {{c - 1} * len}
                         end
                         count[n] := 0
