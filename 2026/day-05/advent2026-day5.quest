@@ -1,0 +1,177 @@
+import ascii : Ascii
+import reader : Reader
+import stringOp = string : StringOp
+import writer : Writer
+
+import collections/sortedMap : collections/SortedMap
+import collections/vector : collections/Vector
+import io/lines : io/Lines
+import util/format : util/Format
+import util/iter : util/Iter
+import util/itertools : util/IterTools
+import util/maybe : util/Maybe
+import util/regexp : util/Regexp
+import util/stringBuilder : util/StringBuilder
+import util/strutil : util/Strutil
+
+let error: Exception(String) = exception message: String end
+
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
+let readStrings(filename: String) =
+    begin
+        let file = reader.file(filename)
+        let fileLines = vector.fromIter(lines.iter(file))
+        reader.close(file)
+        fileLines
+    end
+
+let test = vector.get(readStrings("2026/day-05/test-1.txt") 0)
+
+let input = vector.get(readStrings("2026/day-05/input-1.txt") 0)
+
+Let Button =
+    Tuple
+        name: String
+        op(n: Int): Int
+    end
+
+let isDigit(c: Char) =
+    begin
+        let code = ascii.val(c)
+        {ascii.val('0') <= code} andif {code <= ascii.val('9')}
+    end
+
+let digitValue(c: Char) =
+    if isDigit(c) then
+        ascii.val(c) - ascii.val('0')
+    else
+        raise error with "not a digit: " <> conv.char(c) end
+        0
+    end
+
+let charIterToString(it: iter.T(Char)) =
+    begin
+        let b = stringBuilder.new()
+        while iter.more(it) do
+            stringBuilder.char(b iter.next(it))
+        end
+        stringBuilder.toString(b)
+    end
+
+let parseButtonText(button: String) =
+    begin
+        let match = regexp.matchAt(regexp.compile("\\[(.*)\\]") button 0)
+        if maybe.isNone(match) then
+            raise error with "missing brackets on button " <> button end
+        end
+        let text = regexp.group(maybe.unwrap(match) 1)
+        let len = stringOp.length(text)
+        let char(n: Int) = stringOp.getChar(text n)
+
+        (* [A] *)
+        if {len is 1} andif isDigit(char(0)) then
+            let value = digitValue(char(0))
+            fun(n: Int) {n * 10} + value
+
+        (* [*A] *)
+        elsif {len > 1} andif char(0) is '*' then
+            let value = strutil.toInt(stringOp.getSub(text 1 {len - 1}))
+            fun(n: Int) n * value
+
+        (* [/A] *)
+        elsif {len > 1} andif char(0) is '/' then
+            let value = strutil.toInt(stringOp.getSub(text 1 {len - 1}))
+            fun(n: Int) n / value
+
+        (* [A->B] *)
+        elsif {len is 4} andif {char(1) is '-'} andif {char(2) is '>'} then
+            let old = char(0)
+            let new = char(3)
+            fun(n: Int) strutil.toInt(charIterToString(
+                    iter.map(iter.chars(conv.int(n)) fun(c: Char) if c is old then new else c end)))
+
+        (* [oct] *)
+        elsif stringOp.equal(text "oct") then
+            fun(n: Int) strutil.toInt(format.int(n "o"))
+
+        (* [bksp] *)
+        elsif stringOp.equal(text "bksp") then
+            fun(n: Int) n / 10
+
+        else
+            raise error with "failed to parse button: " <> text end
+        end
+    end
+
+iter.chars
+
+let parseButton(button: String) =
+    tuple
+        let name = button
+        let op = parseButtonText(button)
+    end
+
+let parseButtons(buttons: String) = vector.map(regexp.split(regexp.compile(" ") buttons) parseButton)
+
+let applySeq(seq: Array(Button)) =
+    begin
+        let rec apply(seq: Array(Button) index: Int value: Int path: String): Tuple value: Int path: String end =
+            if index < extent seq then
+                let button = seq[index]
+                apply(seq {index + 1} button.op(value) {path <> button.name})
+            else
+                tuple value path end
+            end
+        apply(seq 0 0 "")
+    end
+
+let testSeq(seq: String) = applySeq(vector.toArray(parseButtons(regexp.replaceAll(regexp.compile("\\]\\[") seq "] ["))))
+
+let explore(buttonPanel: String maxPresses: Int) =
+    begin
+        let buttons = vector.toArray(parseButtons(buttonPanel))
+        let map = sortedMap.newIntMap(:String)
+        for presses = 0 upto maxPresses do
+            let it = itertools.productOf(array of(presses buttons))
+            while iter.more(it) do
+                let result = applySeq(iter.next(it))
+                if not sortedMap.contains(map result.value) then
+                    sortedMap.insert(map result.value result.path)
+                end
+            end
+        end
+        map
+    end
+
+let printReachable(reachable: sortedMap.IntMap(String)) =
+    begin
+        let it = sortedMap.entryIter(reachable)
+        while iter.more(it) do
+            let entry = iter.next(it)
+            println(conv.int(entry.key) <> ": " <> entry.value)
+        end
+    end
+
+let sumReachable(reachable: sortedMap.IntMap(String)) = iter.sumInt(vector.iter(sortedMap.keys(reachable)))
+
+let exploreAll(buttonPanel: String) =
+    begin
+        let buttons = vector.toArray(parseButtons(buttonPanel))
+        let map = sortedMap.newIntMap(:String)
+
+        let rec traverse(value: Int path: String): Ok =
+            if {0 <= value} andif {value <= 9999} andif not sortedMap.contains(map value) then
+                sortedMap.insert(map value path)
+                for i = 0 upto {extent buttons} - 1 do
+                    let button = buttons[i]
+                    traverse(button.op(value) path <> button.name)
+                end
+            end
+
+        traverse(0 "")
+        map
+    end
+
+println("part1: " <> conv.int(sumReachable(explore(input 3))))
+println("part2: " <> conv.int(sumReachable(exploreAll(input))))
