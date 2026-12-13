@@ -1,0 +1,410 @@
+(* Boilerplate. *)
+
+import intOp = int: IntOp
+import reader: Reader
+import realOp = real: RealOp
+import stringOp = string: StringOp
+import word: Word
+import writer: Writer
+
+import collections/deque: collections/Deque
+import collections/hashMap: collections/HashMap
+import collections/matrix: collections/Matrix
+import collections/vector: collections/Vector
+import io/lines: io/Lines
+import util/arrays : util/Arrays
+import util/iter: util/Iter
+import util/maybe: util/Maybe
+import util/regexp: util/Regexp
+import util/sort: util/Sort
+import util/strutil : util/Strutil
+
+let error: Exception(String) = exception message: String end
+
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
+let readStrings(filename: String) =
+    begin
+        let file = reader.file(filename)
+        let fileLines = vector.fromIter(lines.iter(file))
+        reader.close(file)
+        fileLines
+    end
+
+let assert(cond: Bool message: String) =
+    if not cond then
+        raise error with "assertion failed: " <> message end
+    end
+
+let intSqrt(x: Int) = realOp.round(realOp.sqrt(realOp.int(x)))
+
+(* Reading the input. *)
+
+let test = readStrings("2026/day-06/test-1.txt")
+
+let input = readStrings("2026/day-06/input-1.txt")
+
+let parseLights =
+    begin
+        let dash = regexp.compile("-")
+        let comma = regexp.compile(",")
+        fun (instructions: vector.T(String))
+            begin
+                let graph = hashMap.newIntMap(:vector.T(Int))
+                let it = vector.iter(instructions)
+                while iter.more(it) do
+                    let instructions = regexp.split(dash iter.next(it))
+                    let id = strutil.toInt(vector.get(instructions 0))
+                    hashMap.insert(graph id vector.map(regexp.split(comma vector.get(instructions 1)) strutil.toInt))
+                end
+                graph
+            end
+    end
+
+let testLights = parseLights(test)
+
+(* Convert to a graph where every node lists all of its connections, making
+ * all the edges bidirectional. This version of the graph is stored in a
+ * array of sorted arrays instead of a hashMap. *)
+
+Let Graph =
+    Tuple
+        adjacency: Array(Array(Int))
+    end
+
+let completeGraph(graph: hashMap.IntMap(vector.T(Int))) =
+    begin
+        let maxId = vector.fold(hashMap.keys(graph) ~1 intOp.max)
+        let invalid = vector.new(:Int)
+        vector.append(invalid ~1)
+        let pivot = array of({maxId + 1} invalid)
+        for i = 1 upto maxId do
+            pivot[i] := vector.new(:Int)
+        end
+        let it = hashMap.entryIter(graph)
+        while iter.more(it) do
+            let entry = iter.next(it)
+            vector.forEach(entry.value
+                    fun(id: Int) begin
+                        vector.append(pivot[entry.key] id)
+                        vector.append(pivot[id] entry.key)
+                    end)
+        end
+        tuple let adjacency = arrays.map(pivot fun(ids: vector.T(Int)) sort.sorted(vector.toArray(ids) sort.intCompare)) end
+    end
+
+(* Operations on the input graph. *)
+
+let graphSize(graph: Graph) = extent graph.adjacency
+
+let graphNeighbors(graph: Graph id: Int) = graph.adjacency[id]
+
+let adjacent(graph: Graph id1: Int id2: Int) = arrays.any(graph.adjacency[id1] fun(id: Int) id is id2)
+
+let isCorner(graph: Graph id: Int) = {extent graph.adjacency[id]} is 2
+let isEdge(graph: Graph id: Int) = {extent graph.adjacency[id]} is 3
+let isInterior(graph: Graph id: Int) = {extent graph.adjacency[id]} is 4
+let isEdgeOrCorner(graph: Graph id: Int) = {extent graph.adjacency[id]} < 4
+
+let findFirstCorner(graph: Graph) =
+    maybe.unwrap(arrays.findIndex(graph.adjacency fun(a: Array(Int)) {extent a} is 2))
+
+(* Compute a breadth-first numbering of all ids starting at a corner,
+ * which gets depth zero. Creates a jagged array of arrays in a diamond
+ * shape, with depth 0 at the top and depth 2*side at the bottom.
+ * Each row of the array corresponds to the members of a diagonal of
+ * the final grid, but out of order*)
+
+let computeDepths(graph: Graph start: Int) =
+    begin
+        let depth = array of(graphSize(graph) ~1)
+        let depths = vector.new(:vector.T(Int))
+        let pending = deque.new(:Tuple id: Int depth: Int end)
+        deque.pushBack(pending tuple start 0 end)
+        while not deque.empty(pending) do
+            let next = deque.popFront(pending)
+            if depth[next.id] < 0 then
+                depth[next.id] := next.depth
+                arrays.forEach(graphNeighbors(graph next.id) fun(connection: Int) deque.pushBack(pending tuple connection next.depth + 1 end))
+                while vector.length(depths) <= next.depth do
+                    vector.append(depths vector.new(:Int))
+                end
+                vector.append(vector.get(depths next.depth) next.id)
+            end
+        end
+        vector.toArray(vector.map(depths vector.toArray(:Int)))
+    end
+
+(* Orders each row of the diamond-shaped depth array to obey the adjacency constraints.
+ * Each row of the array corresponds to the members of a diagonal of the final grid in
+ * order. *)
+
+let sideLength(graph: Array(Array(Int))) = realOp.round(realOp.sqrt(realOp.int({extent graph} - 1)))
+
+let orderDepths(graph: Graph depths: Array(Array(Int)) sideLength: Int) =
+    begin
+        let orderedDepths = array of(extent depths array of :Int end)
+
+        for level = 0 upto {extent depths} - 1 do
+            let this = depths[level]
+            let width = extent this
+            if width is 1 then
+                orderedDepths[level] := array of this[0] end
+            else
+                let above = orderedDepths[level - 1]
+                let remaining = deque.fromIter(iter.ofArray(this))
+                let ordered = array of(width ~1)
+                let widerThanAbove = width > extent above
+
+                let var loops = 0
+
+                (* left edge *)
+                loop
+                    let aboveId = above[0]
+                    let id = deque.popFront(remaining)
+                    if isEdgeOrCorner(graph id) andif adjacent(graph aboveId id) then
+                        ordered[0] := id
+                        exit
+                    end
+                    deque.pushBack(remaining id)
+                    loops := loops + 1 assert(loops < 10000 "left edge")
+                end
+
+                (* center pieces *)
+                for pos = 1 upto width - 2 do
+                    let aboveId = above[if widerThanAbove then pos - 1 else pos end]
+                    loop
+                       let id = deque.popFront(remaining)
+                       if isInterior(graph id) andif adjacent(graph aboveId id) then
+                            ordered[pos] := id
+                            exit
+                        end
+                        deque.pushBack(remaining id)
+                        loops := loops + 1 assert(loops < 10000 "center")
+                    end
+                end
+                
+                (* right edge *)
+                assert(deque.length(remaining) is 1 "deque.length(remaining) is 1")
+                let right = deque.popFront(remaining)
+                assert(isEdgeOrCorner(graph right) "isEdgeOrCorner(graph right)")
+                assert(adjacent(graph above[{extent above} - 1] right) "adjacent(graph above[{extent above} - 1] right)")
+                ordered[width - 1] := right
+
+                orderedDepths[level] := ordered
+            end
+        end
+        orderedDepths
+    end
+
+(* Coordinates *)
+
+Let Coord = Tuple x: Int y: Int end
+
+let coord(x: Int y: Int) = tuple let x = x let y = y end
+
+let subCoord(coord1: Coord coord2: Coord) = coord(coord1.x - coord2.x coord1.y - coord2.y)
+
+let coordToString(coord: Coord) = "(" <> conv.int(coord.x) <> ", " <> conv.int(coord.y) <> ")"
+
+let coordEq(coord1: Coord coord2: Coord) = {coord1.x is coord2.x} andif {coord1.y is coord2.y}
+
+(* A virtual (x, y) grid backed by the diamond-shaped ordered depths array. *)
+
+Let Grid =
+    Tuple
+        side: Int
+        orderedDepths: Array(Array(Int))
+        transform: word.T
+        xshift: Int
+        yshift: Int
+    end
+
+let makeGrid(instructions: vector.T(String)) =
+    begin
+        let partialGraph = parseLights(instructions)
+        let graph = completeGraph(partialGraph)
+        let depths = computeDepths(graph findFirstCorner(graph))
+        let side = {{extent depths} + 1} / 2
+        let orderedDepths = orderDepths(graph depths side)
+        tuple
+            let side = side
+            let orderedDepths = orderedDepths
+            let transform = word.fromInt(0)
+            let xshift = 0
+            let yshift = 0
+        end
+    end
+
+let gridCenter(grid: Grid) =
+    grid.orderedDepths[grid.side - 1][grid.side / 2]
+
+(* There are eight possible perturbations: (transpose x and y) * (flip x) * (flip y) *)
+let numTransform = 8
+
+let transformGrid(grid: Grid mask: Int) =
+    tuple
+        let side = grid.side
+        let orderedDepths = grid.orderedDepths
+        let transform = word.xorBits(grid.transform word.fromInt(mask))
+        let xshift = grid.xshift
+        let yshift = grid.yshift
+    end
+
+let shiftGrid(grid: Grid xdelta: Int ydelta: Int) =
+    tuple
+        let side = grid.side
+        let orderedDepths = grid.orderedDepths
+        let transform = grid.transform
+        let xshift = grid.xshift + xdelta
+        let yshift = grid.yshift + ydelta
+    end
+
+(* transform a coordinate according to the grid's current transform *)
+let transformCoord(grid: Grid x: Int y: Int) =
+    begin
+        let var xpos = x + grid.xshift
+        let var ypos = y + grid.yshift
+        
+        if word.getBit(grid.transform 0) then
+            let t = xpos
+            xpos := ypos
+            ypos := t
+        end
+        if word.getBit(grid.transform 1) then
+            xpos := {grid.side - 1} - xpos
+        end
+        if word.getBit(grid.transform 2) then
+            ypos := {grid.side - 1} - ypos
+        end
+
+        coord(xpos ypos)
+    end
+
+(* undo transforming a coordinate according from the grid's current transform *)
+let reverseTransformCoord(grid: Grid x: Int y: Int) =
+    begin
+        let var xpos = x
+        let var ypos = y
+        
+        if word.getBit(grid.transform 2) then
+            ypos := {grid.side - 1} - ypos
+        end
+        if word.getBit(grid.transform 1) then
+            xpos := {grid.side - 1} - xpos
+        end
+        if word.getBit(grid.transform 0) then
+            let t = xpos
+            xpos := ypos
+            ypos := t
+        end
+
+        coord(xpos - grid.xshift ypos - grid.yshift)
+    end
+
+let gridRawLookup(grid: Grid x: Int y: Int) =
+    begin
+        let row = x + y
+        let col = x - intOp.max(0 row - {grid.side - 1})
+        grid.orderedDepths[row][col]
+    end
+
+let gridLookup(grid: Grid x: Int y: Int) =
+    begin
+        let coord = transformCoord(grid x y)
+        gridRawLookup(grid coord.x coord.y)
+    end
+
+(* Finding a light in the grid by its id *)
+
+let findInGrid(grid: Grid id: Int) =
+    begin
+        let var result: maybe.T(Coord) = maybe.none(:Coord)
+        for x = 0 upto {grid.side - 1} do
+            for y = 0 upto {grid.side - 1} do
+                if gridRawLookup(grid x y) is id then
+                    result := maybe.some(coord(x y))
+                    exit
+                end
+            end
+            if maybe.isSome(result) then
+                exit
+            end
+        end
+        let c = maybe.unwrap(result)
+        reverseTransformCoord(grid c.x c.y)
+    end
+
+(* Position the grid to match a set of constraints. *)
+
+Let Constraint <: Coord =
+    Tuple
+        x: Int
+        y: Int
+        id: Int
+    end
+
+let inputConstraints: Array(Constraint) =
+    array of
+        tuple let x = 47 let y = 30 let id = 1 end
+        tuple let x = 29 let y = 59 let id = 2 end
+        tuple let x = 56 let y = 35 let id = 3 end
+    end
+
+let testConstraints: Array(Constraint) =
+    array of
+        tuple let x = 11 let y = 20 let id = 1 end
+        tuple let x = 10 let y = 22 let id = 2 end
+        tuple let x = 12 let y = 20 let id = 3 end
+    end
+
+(* compute the distances from one constraint coordinate to another, so we can orient *)
+let computeCoordinateDeltas(V<:Coord constraints: Array(V)) =
+    iter.toArray(iter.map(iter.enumerate(iter.ofArray(constraints))
+            fun(entry: iter.Indexed(V)) subCoord(entry.value constraints[{entry.index + 1} % {extent constraints}])))
+
+computeCoordinateDeltas(inputConstraints)
+
+(* find the coordinates that the constraints' ids appear at in the grid *)
+let findConstraintCoords(grid: Grid constraints: Array(Constraint)) =
+    iter.toArray(iter.map(iter.ofArray(constraints)
+            fun(constraint: Constraint) findInGrid(grid constraint.id)))
+
+let coordArrayToString(a: Array(Coord)) =
+    arrays.toString(a coordToString)
+
+let alignGridForTransform(grid: Grid constraints: Array(Constraint)) =
+    begin
+        let targetDeltas = computeCoordinateDeltas(constraints)
+        let var transformed = maybe.none(:Grid)
+        for transform = 0 upto numTransform - 1 do
+            let newGrid = transformGrid(grid transform)
+            let newDeltas = computeCoordinateDeltas(findConstraintCoords(newGrid constraints))
+            if iter.all(iter.zip(iter.ofArray(targetDeltas) iter.ofArray(newDeltas))
+                    fun (pair: iter.Pair(Coord Coord)) coordEq(pair.first pair.second)) then
+                transformed := maybe.some(newGrid)
+                exit
+            end
+        end
+        maybe.unwrap(transformed)
+    end
+
+let alignGridForShift(grid: Grid constraints: Array(Constraint)) =
+    begin
+        let c = constraints[0]
+        let delta = subCoord(findInGrid(grid c.id) c)
+        shiftGrid(grid delta.x delta.y)
+    end
+
+(* solver *)
+
+let solve(input: vector.T(String) constraints: Array(Constraint) target: Int) =
+    begin
+        let grid = makeGrid(input)
+        println("part1 " <> conv.int(gridCenter(grid)))
+        let coord = findInGrid(alignGridForShift(alignGridForTransform(grid constraints) constraints) target)
+        println("part2 " <> conv.int(coord.x) <> "," <> conv.int(coord.y))
+    end
+
+(* solve(test testConstraints 7) *)
+solve(input inputConstraints 2026)
