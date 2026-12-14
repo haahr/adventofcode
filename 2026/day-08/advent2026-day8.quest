@@ -1,0 +1,105 @@
+import stringOp = string : StringOp
+import system : System
+import writer : Writer
+
+import util/bignum : util/Bignum
+import util/strutil : util/Strutil
+
+let error: Exception(String) = exception message: String end
+
+let println(s: String) = writer.putString(writer.output s <> "\n")
+
+(* problems -- no need for input files *)
+
+Let Problem =
+    Tuple
+        seed: String
+        start: Int
+        length: Int
+    end
+
+let testProblem: Problem =
+    tuple
+        let seed = "abcde"
+        let start = 60
+        let length = 8
+    end
+
+(* part 1 -- explicit construction *)
+
+let advance(string: String n: Int) =
+    begin
+        let suffix = stringOp.new(n ' ')
+        for i = 0 upto {n - 1} do
+            stringOp.setChar(suffix i stringOp.getChar(string {2 * {n - 1}} - i))
+        end
+        string <> suffix
+    end
+
+let extendedString(seed: String target: Int) =
+    begin
+        let var str = seed
+        let var step = 1
+        while stringOp.length(str) < target do
+            str := advance(str step)
+            step := step + 1
+        end
+        str
+    end
+
+let computePassword(problem: Problem) =
+    stringOp.getSub(extendedString(problem.seed problem.start + problem.length - 1) {problem.start - 1} problem.length)
+
+(* part 2 -- modeled *)
+
+let lengthAfter(problem: Problem steps: Int) = stringOp.length(problem.seed) + {{steps * {steps + 1}} / 2}
+
+let intSqrt(n: Int) = bignum.toInt(bignum.sqrt(bignum.fromInt(n)))
+
+let stepsNeededForPos(problem: Problem target: Int) =
+    begin
+        let var steps = intSqrt(target - stringOp.length(problem.seed))
+        while lengthAfter(problem steps) <= target do
+            steps := steps + 1
+        end
+        steps
+    end
+
+let stepsNeeded(problem: Problem offset: Int) = stepsNeededForPos(problem {problem.start - 1} + problem.length + offset)
+
+let rec charAtPos(problem: Problem pos: Int): Char =
+    begin
+        let seedLen = stringOp.length(problem.seed)
+        if pos < seedLen then
+            stringOp.getChar(problem.seed pos)
+        else
+            let step = stepsNeededForPos(problem pos)  (* step where the string containing this character was appended *)
+            let start = lengthAfter(problem step - 1)  (* starting position for the append *)
+            let index = pos - start                    (* offset in the appended string for this character *)
+            charAtPos(problem {step - 1} + {{step - 1} - index})
+        end
+    end
+
+let assemblePassword(problem: Problem offset: Int) =
+    begin
+        let start = problem.start + offset - 1
+        let password = stringOp.new(problem.length ' ')
+        for i = 0 upto {problem.length - 1} do
+            let char = charAtPos(problem start + i)
+            stringOp.setChar(password i char)
+        end
+        password
+    end
+
+if extent system.args is 4 then
+    let problem: Problem =
+        tuple
+            let seed = system.args[1]
+            let start = strutil.toInt(system.args[2])
+            let length = strutil.toInt(system.args[3])
+        end
+    println("part1 " <> computePassword(problem))
+    println("part2 " <> assemblePassword(problem 100000000000000))
+else
+    raise error with "usage: seed start length" end
+end
